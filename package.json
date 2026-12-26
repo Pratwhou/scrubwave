@@ -1,0 +1,23 @@
+{
+  "name": "scrubwave",
+  "version": "1.0.0",
+  "description": "100% offline browser audio privacy workbench: binary WAV/MP3/M4A metadata X-Ray, waveform bleep/mute/reverse redactor, local voice disguise, and zero-metadata PCM WAV export.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "audio-privacy",
+    "metadata-remover",
+    "exif",
+    "id3",
+    "wav",
+    "offline-first",
+    "web-audio",
+    "zero-dependency"
+  ],
+  "license": "AGPL-3.0-only"
+}

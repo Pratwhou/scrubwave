@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; img-src 'self' data:; media-src 'self' blob:; style-src 'self'; script-src 'self';" />
+  <title>ScrubWave — Offline Audio Privacy &amp; Metadata Workbench</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>scrubwave</span>
+        <span class="pill">OFFLINE · ZERO UPLOADS</span>
+      </div>
+      <div class="topbar-actions">
+        <a href="https://github.com/Pratwhou/scrubwave" target="_blank" rel="noreferrer">GitHub ↗</a>
+        <button type="button" id="theme-toggle" class="btn-ghost" aria-label="Toggle color scheme">Theme</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell main-grid">
+    <section class="intro">
+      <h1>Scrub voice memos before you send.</h1>
+      <p>
+        Inspect hidden binary metadata inside <strong>WAV</strong> (<code>LIST/INFO</code>, <code>bext</code>),
+        <strong>MP3</strong> (<code>ID3v2</code>, <code>ID3v1</code>), and <strong>M4A</strong> (<code>ilst</code>),
+        drag across the waveform to bleep, mute, or reverse sensitive moments, apply local voice pitch disguise,
+        and export a clean 0-metadata PCM WAV — completely offline under <code>connect-src 'none'</code>.
+      </p>
+    </section>
+
+    <section class="panel full-span" aria-labelledby="loader-heading">
+      <div class="panel-head">
+        <h2 id="loader-heading">1. Load audio clip</h2>
+        <div class="actions">
+          <button type="button" id="load-sample" class="btn-solid">Load Sample Clip (with Hidden Metadata)</button>
+          <label class="file-btn" for="audio-file">Choose WAV / MP3 / M4A</label>
+          <input id="audio-file" class="visually-hidden" type="file" accept="audio/*,.wav,.mp3,.m4a" />
+        </div>
+      </div>
+      <p id="clip-status" class="status-note" aria-live="polite">No clip loaded yet. Click "Load Sample Clip" or choose a local audio file.</p>
+    </section>
+
+    <section class="panel full-span" aria-labelledby="wave-heading">
+      <div class="panel-head">
+        <h2 id="wave-heading">2. Waveform redactor (drag to mark a span)</h2>
+        <div class="actions">
+          <button type="button" id="play-orig" class="btn-ghost" disabled>Play Original</button>
+          <button type="button" id="play-clean" class="btn-solid" disabled>Play Scrubbed</button>
+          <button type="button" id="stop-audio" class="btn-ghost" disabled>Stop</button>
+          <button type="button" id="download-wav" class="btn-solid" disabled>Download Clean WAV</button>
+        </div>
+      </div>
+
+      <canvas id="wave-canvas" width="960" height="200" aria-label="Audio waveform redaction canvas"></canvas>
+
+      <div class="controls-row">
+        <form id="span-form" class="span-form">
+          <label for="span-start">Start (s)</label>
+          <input id="span-start" type="number" min="0" step="0.05" value="1.05" required />
+          <label for="span-end">End (s)</label>
+          <input id="span-end" type="number" min="0.05" step="0.05" value="1.55" required />
+          <label for="span-mode">Action</label>
+          <select id="span-mode">
+            <option value="bleep">1 kHz Bleep</option>
+            <option value="mute">Silence / Mute</option>
+            <option value="reverse">Reverse Slice</option>
+          </select>
+          <button type="submit" class="btn-ghost">+ Add Span</button>
+        </form>
+
+        <div class="disguise-box">
+          <label for="disguise-on" class="check-label">
+            <input type="checkbox" id="disguise-on" class="accent-check" />
+            <span>Voice disguise</span>
+          </label>
+          <label for="semitones">Pitch (<span id="semi-val">-4</span> st)</label>
+          <input type="range" id="semitones" min="-10" max="10" step="1" value="-4" />
+        </div>
+      </div>
+
+      <ul id="spans-list" class="spans-list" aria-label="Redaction spans"></ul>
+    </section>
+
+    <section class="panel full-span" aria-labelledby="meta-heading">
+      <div class="panel-head">
+        <h2 id="meta-heading">3. Binary Metadata X-Ray</h2>
+        <span id="meta-summary" class="pill">0 TAGS</span>
+      </div>
+      <div class="table-wrap">
+        <table class="meta-table">
+          <caption>Tags discovered inside the original binary container (all stripped in exported WAV)</caption>
+          <thead>
+            <tr>
+              <th scope="col">Container</th>
+              <th scope="col">Field</th>
+              <th scope="col">Risk</th>
+              <th scope="col">Detected Value</th>
+            </tr>
+          </thead>
+          <tbody id="meta-body">
+            <tr><td colspan="4" class="empty-cell">Load a clip to inspect embedded metadata chunks.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="shell footer">
+    <span>GNU AGPLv3 · Zero runtime dependencies · Audio never leaves your browser</span>
+    <span>Exported WAV uses a minimal 44-byte RIFF/WAVE header (0 metadata tags)</span>
+  </footer>
+
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
