@@ -1,5 +1,5 @@
 /**
- * Pure-JS binary audio container metadata parser (WAV, MP3, MP4/M4A).
+ * Pure-JS binary audio container metadata parser (WAV, MP3, MP4/M4A, FLAC).
  * Zero runtime dependencies; works in both Node.js and browsers.
  */
 
@@ -38,6 +38,22 @@ const MP4_ATOM_LABELS = {
   '\u00A9too': ['Encoder Software', 'medium'],
   '\u00A9day': ['Creation Date', 'high'],
   '\u00A9cmt': ['Comment / Notes', 'high'],
+};
+
+const FLAC_COMMENT_LABELS = {
+  TITLE: ['Title', 'low'],
+  ARTIST: ['Artist / Speaker', 'high'],
+  ALBUMARTIST: ['Album Artist', 'high'],
+  ALBUM: ['Album / Context', 'low'],
+  DATE: ['Creation Date', 'high'],
+  COMMENT: ['Comment / Notes', 'high'],
+  DESCRIPTION: ['Description', 'high'],
+  ENCODER: ['Encoder Software', 'medium'],
+  PERFORMER: ['Performer', 'high'],
+  CONTACT: ['Contact', 'high'],
+  LOCATION: ['Recording Location', 'high'],
+  GENRE: ['Genre', 'low'],
+  COPYRIGHT: ['Copyright', 'low'],
 };
 
 function readAscii(bytes, start, len) {
@@ -224,7 +240,103 @@ function parseMp4Ilst(bytes, start, end, tags) {
   }
 }
 
+// RFC 9639 §§8.1, 8.6 and 8.8. Each reader is confined to one metadata block.
+function flacReader(bytes, start, end, littleEndian) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let pos = start;
+  return {
+    get remaining() { return end - pos; },
+    uint32() {
+      if (end - pos < 4) return null;
+      const value = view.getUint32(pos, littleEndian);
+      pos += 4;
+      return value;
+    },
+    take(length) {
+      if (length === null || length > end - pos) return null;
+      const value = bytes.subarray(pos, pos + length);
+      pos += length;
+      return value;
+    },
+  };
+}
+
+function parseFlacComments(bytes, start, end, tags) {
+  const reader = flacReader(bytes, start, end, true);
+  const vendorBytes = reader.take(reader.uint32());
+  if (!vendorBytes) return;
+  const count = reader.uint32();
+  if (count === null) return;
+  const vendor = cleanText(utf8Decoder.decode(vendorBytes));
+  if (vendor) {
+    tags.push({ source: 'FLAC VORBIS_COMMENT', key: 'VENDOR',
+      label: 'Encoder Software', value: vendor, severity: 'medium' });
+  }
+  // Each entry needs at least a four-byte length, even an empty entry.
+  const limit = Math.min(count, Math.floor(reader.remaining / 4));
+  for (let i = 0; i < limit && reader.remaining >= 4; i++) {
+    const entry = reader.take(reader.uint32());
+    if (!entry) break;
+    const text = utf8Decoder.decode(entry);
+    const equals = text.indexOf('=');
+    if (equals <= 0) continue;
+    const name = text.slice(0, equals);
+    if (!/^[\x20-\x3c\x3e-\x7e]+$/.test(name)) continue;
+    const key = name.toUpperCase();
+    const value = cleanText(text.slice(equals + 1));
+    if (!value) continue;
+    const [label, severity] = FLAC_COMMENT_LABELS[key] || [key, 'medium'];
+    tags.push({ source: 'FLAC VORBIS_COMMENT', key, label, value, severity });
+  }
+}
+
+function parseFlacPicture(bytes, start, end, tags) {
+  const reader = flacReader(bytes, start, end, false);
+  const type = reader.uint32();
+  const mimeBytes = reader.take(reader.uint32());
+  if (type === null || !mimeBytes) return;
+  const descriptionBytes = reader.take(reader.uint32());
+  if (!descriptionBytes) return;
+  const width = reader.uint32();
+  const height = reader.uint32();
+  const depth = reader.uint32();
+  const colors = reader.uint32();
+  const size = reader.uint32();
+  if ([width, height, depth, colors, size].some((n) => n === null) ||
+      size !== reader.remaining) return;
+
+  const mime = cleanText(asciiDecoder.decode(mimeBytes));
+  const description = cleanText(utf8Decoder.decode(descriptionBytes));
+  // Only describe the metadata. Never decode a picture or read/follow its URI.
+  const kind = mime === '-->' ? 'Linked picture (not opened)' : 'Embedded picture';
+  const value = `${kind}; type ${type}; ${mime || 'unknown media type'}; ${width}×${height}; ${depth}-bit; ${colors} colors; ${size} bytes` +
+    (description ? `; ${description}` : '');
+  tags.push({ source: 'FLAC PICTURE', key: 'PICTURE', label: 'Picture',
+    value, severity: 'high' });
+}
+
+function parseFlacMetadata(bytes) {
+  const tags = [];
+  let pos = 4;
+  while (pos + 4 <= bytes.length) {
+    const last = (bytes[pos] & 0x80) !== 0;
+    const type = bytes[pos] & 0x7f;
+    const size = (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3];
+    const start = pos + 4;
+    const end = start + size;
+    if (end > bytes.length) break;
+    if (type === 4) parseFlacComments(bytes, start, end, tags);
+    else if (type === 6) parseFlacPicture(bytes, start, end, tags);
+    if (last) break;
+    pos = end;
+  }
+  return tags;
+}
+
 export function detectContainer(bytes) {
+  if (bytes.length >= 4 && readAscii(bytes, 0, 4) === 'fLaC') {
+    return 'FLAC';
+  }
   if (bytes.length >= 12 && readAscii(bytes, 0, 4) === 'RIFF' && readAscii(bytes, 8, 4) === 'WAVE') {
     return 'WAV';
   }
@@ -251,6 +363,7 @@ export function parseAudioMetadata(input) {
   if (format === 'WAV') tags = parseWavMetadata(bytes);
   else if (format === 'MP3') tags = parseMp3Metadata(bytes);
   else if (format === 'M4A/MP4') parseMp4Ilst(bytes, 0, bytes.length, tags);
+  else if (format === 'FLAC') tags = parseFlacMetadata(bytes);
 
   const highCount = tags.filter((t) => t.severity === 'high').length;
   return {
