@@ -168,6 +168,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   touch-action: pan-y;
 }
 
+#wave-cursor { white-space: nowrap; }
+
 .controls-row {
   display: flex;
   flex-wrap: wrap;
