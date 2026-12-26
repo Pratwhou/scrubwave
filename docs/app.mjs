@@ -12,6 +12,8 @@ const clipStatus = document.getElementById('clip-status');
 const metaSummary = document.getElementById('meta-summary');
 const metaBody = document.getElementById('meta-body');
 const spansList = document.getElementById('spans-list');
+const undoSpanBtn = document.getElementById('undo-span');
+const waveCursor = document.getElementById('wave-cursor');
 const playOrigBtn = document.getElementById('play-orig');
 const playCleanBtn = document.getElementById('play-clean');
 const stopBtn = document.getElementById('stop-audio');
@@ -28,6 +30,7 @@ let currentName = 'sample.wav';
 let spans = [];
 let dragStartSec = null;
 let dragCurrSec = null;
+let cursorSec = 0;
 
 function setTheme(next) {
   if (next === 'light' || next === 'dark') {
@@ -130,9 +133,14 @@ function drawWave() {
     const y1 = mid + max * (h * 0.44);
     ctx.fillRect(x, y0, 1, Math.max(1, y1 - y0));
   }
+
+  const cursorX = Math.min(w - 2, (cursorSec / duration) * w);
+  ctx.fillStyle = accentLine;
+  ctx.fillRect(cursorX, 0, 2, h);
 }
 
 function renderSpans() {
+  undoSpanBtn.disabled = spans.length === 0;
   spansList.replaceChildren(
     ...spans.map((s, idx) => {
       const li = document.createElement('li');
@@ -153,6 +161,15 @@ function renderSpans() {
     })
   );
 }
+
+function undoLastSpan() {
+  if (!spans.length) return;
+  spans.pop();
+  renderSpans();
+  drawWave();
+}
+
+undoSpanBtn.addEventListener('click', undoLastSpan);
 
 function renderMetadata(meta) {
   metaSummary.textContent = `${meta.format} · ${meta.tagCount} TAG${meta.tagCount === 1 ? '' : 'S'}`;
@@ -199,6 +216,9 @@ async function loadArrayBuffer(bytes, fileName, defaultSpans = []) {
   currentSamples = Float32Array.from(decoded.getChannelData(0));
   currentName = fileName;
   spans = defaultSpans;
+  cursorSec = 0;
+  waveCursor.textContent = 'Cursor: 0.00 s';
+  canvas.tabIndex = 0;
 
   playOrigBtn.disabled = false;
   playCleanBtn.disabled = false;
@@ -234,16 +254,49 @@ function playBuffer(samples) {
   const src = ac.createBufferSource();
   src.buffer = buffer;
   src.connect(ac.destination);
-  src.start();
   activeSource = src;
+  src.addEventListener('ended', () => {
+    if (activeSource === src) activeSource = null;
+  });
+  const lastSampleSec = (samples.length - 1) / currentRate;
+  src.start(0, Math.min(cursorSec, lastSampleSec));
 }
 
 playOrigBtn.addEventListener('click', () => { if (currentSamples) playBuffer(currentSamples); });
-playCleanBtn.addEventListener('click', () => {
+function playScrubbed() {
   const out = buildProcessedSamples();
   if (out) playBuffer(out);
-});
+}
+playCleanBtn.addEventListener('click', playScrubbed);
 stopBtn.addEventListener('click', stopPlayback);
+
+canvas.addEventListener('keydown', (event) => {
+  if (!currentSamples || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  const duration = currentSamples.length / currentRate;
+  const delta = event.key === 'ArrowLeft' ? -0.1 : 0.1;
+  cursorSec = Math.max(0, Math.min(duration, cursorSec + delta));
+  waveCursor.textContent = `Cursor: ${cursorSec.toFixed(2)} s`;
+  drawWave();
+});
+
+document.addEventListener('keydown', (event) => {
+  if (!currentSamples || event.defaultPrevented || event.isComposing || event.altKey) return;
+  const target = event.target;
+  if (!(target instanceof Element) || target.closest('input, select, textarea, [contenteditable]')) return;
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
+    if (spans.length === 0) return;
+    event.preventDefault();
+    if (!event.repeat) undoLastSpan();
+  } else if (event.key === ' ' && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    if (target.closest('button, a')) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    if (activeSource) stopPlayback();
+    else playScrubbed();
+  }
+});
 
 downloadBtn.addEventListener('click', () => {
   const out = buildProcessedSamples();

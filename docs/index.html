@@ -57,7 +57,13 @@
         </div>
       </div>
 
-      <canvas id="wave-canvas" width="960" height="200" aria-label="Audio waveform redaction canvas"></canvas>
+      <canvas id="wave-canvas" width="960" height="200" tabindex="-1"
+        aria-label="Audio waveform" aria-describedby="wave-shortcuts wave-cursor"></canvas>
+      <p class="status-note"><span id="wave-shortcuts">
+        Focus the waveform and use ← or → to move the cursor. Press Space to play or stop.
+        Use Ctrl+Z or ⌘Z to undo the last span.</span>
+        <output id="wave-cursor">Cursor: 0.00 s</output>
+      </p>
 
       <div class="controls-row">
         <form id="span-form" class="span-form">
@@ -72,6 +78,7 @@
             <option value="reverse">Reverse Slice</option>
           </select>
           <button type="submit" class="btn-ghost">+ Add Span</button>
+          <button type="button" id="undo-span" class="btn-ghost" disabled>Undo last span</button>
         </form>
 
         <div class="disguise-box">
